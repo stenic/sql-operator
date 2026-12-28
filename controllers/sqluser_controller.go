@@ -67,12 +67,14 @@ func (r *SqlUserReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 
+	scheduledResult := ctrl.Result{RequeueAfter: r.RefreshRate}
+
 	var host steniciov1alpha1.SqlHost
 	if err := r.Get(ctx, getNamespacedName(user.Spec.HostRef, user.Namespace), &host); err != nil {
 		log.Error(err, "unable to find SqlHost for "+user.Name)
 		r.Recorder.Event(&user, "Warning", "Error", "unable to find SqlHost")
 		sqlOperatorActionsFailures.With(promLabels).Inc()
-		return ctrl.Result{}, client.IgnoreNotFound(err)
+		return scheduledResult, client.IgnoreNotFound(err)
 	}
 
 	driver, err := drivers.GetDriver(host)
@@ -91,8 +93,6 @@ func (r *SqlUserReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		r.Recorder.Event(&host, "Warning", "Error", err.Error())
 		return ctrl.Result{RequeueAfter: r.RefreshRate * 2}, err
 	}
-
-	scheduledResult := ctrl.Result{RequeueAfter: r.RefreshRate}
 
 	finalizerName := "stenic.io/sqluser-deletion"
 	// examine DeletionTimestamp to determine if object is under deletion
