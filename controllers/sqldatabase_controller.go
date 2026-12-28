@@ -72,12 +72,14 @@ func (r *SqlDatabaseReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 
+	scheduledResult := ctrl.Result{RequeueAfter: r.RefreshRate}
+
 	var host steniciov1alpha1.SqlHost
 	if err := r.Get(ctx, getNamespacedName(database.Spec.HostRef, database.Namespace), &host); err != nil {
 		log.Error(err, "unable to find SqlHost for "+database.Name)
 		r.Recorder.Event(&database, "Warning", "Error", "unable to find SqlHost")
 		sqlOperatorActionsFailures.With(promLabels).Inc()
-		return ctrl.Result{}, client.IgnoreNotFound(err)
+		return scheduledResult, client.IgnoreNotFound(err)
 	}
 
 	driver, err := drivers.GetDriver(host)
@@ -96,8 +98,6 @@ func (r *SqlDatabaseReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		r.Recorder.Event(&host, "Warning", "Error", err.Error())
 		return ctrl.Result{RequeueAfter: r.RefreshRate * 2}, err
 	}
-
-	scheduledResult := ctrl.Result{RequeueAfter: r.RefreshRate}
 
 	finalizerName := "stenic.io/sqldatabase-deletion"
 	// examine DeletionTimestamp to determine if object is under deletion
